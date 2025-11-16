@@ -1,0 +1,545 @@
+
+
+# Pledge Tracker – Full Codebase
+
+## Project Brief
+
+The Pledge Tracker is a simple web application that allows users to make, view, and manage pledges. Each pledge consists of a name, an amount, and a status indicating whether the pledge is fulfilled. The goal of this project is to provide a minimal, easy-to-understand example of a CRUD (Create, Read, Update, Delete) application using Python (Flask) for the backend and HTML/CSS/JavaScript for the frontend.
+
+### Features
+- Add a new pledge with a name and amount.
+- View a list of all pledges.
+- Mark pledges as fulfilled or unfulfilled.
+- Delete pledges.
+
+---
+
+## 1. Backend (Flask)
+
+### `app.py`
+```python
+from flask import Flask, request, jsonify
+from flask_cors import CORS
+
+app = Flask(__name__)
+CORS(app)
+
+pledges = []
+next_id = 1
+
+@app.route('/pledges', methods=['GET'])
+def get_pledges():
+    return jsonify(pledges)
+
+@app.route('/pledges', methods=['POST'])
+def add_pledge():
+    global next_id
+    data = request.json
+    pledge = {
+        'id': next_id,
+        'name': data['name'],
+        'amount': data['amount'],
+        'fulfilled': False
+    }
+    pledges.append(pledge)
+    next_id += 1
+    return jsonify(pledge), 201
+
+@app.route('/pledges/<int:pledge_id>', methods=['PUT'])
+def update_pledge(pledge_id):
+    data = request.json
+    for pledge in pledges:
+        if pledge['id'] == pledge_id:
+            pledge['name'] = data.get('name', pledge['name'])
+            pledge['amount'] = data.get('amount', pledge['amount'])
+            pledge['fulfilled'] = data.get('fulfilled', pledge['fulfilled'])
+            return jsonify(pledge)
+    return jsonify({'error': 'Pledge not found'}), 404
+
+@app.route('/pledges/<int:pledge_id>', methods=['DELETE'])
+def delete_pledge(pledge_id):
+    global pledges
+    pledges = [p for p in pledges if p['id'] != pledge_id]
+    return '', 204
+
+if __name__ == '__main__':
+    app.run(debug=True)
+```
+
+---
+
+## 2. Frontend
+
+### `index.html`
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pledge Tracker</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Pledge Tracker</h1>
+        <form id="pledgeForm">
+            <input type="text" id="name" placeholder="Name" required>
+            <input type="number" id="amount" placeholder="Amount" required min="1">
+            <button type="submit">Add Pledge</button>
+        </form>
+        <ul id="pledgeList"></ul>
+    </div>
+    <script src="app.js"></script>
+</body>
+</html>
+```
+
+---
+
+### `styles.css`
+```css
+body {
+    font-family: Arial, sans-serif;
+    background: #f9f9f9;
+    margin: 0;
+    padding: 0;
+}
+
+.container {
+    max-width: 400px;
+    margin: 40px auto;
+    background: #fff;
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+h1 {
+    text-align: center;
+    color: #333;
+}
+
+form {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+input[type="text"], input[type="number"] {
+    flex: 1;
+    padding: 8px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+}
+
+button {
+    padding: 8px 16px;
+    background: #007bff;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+button:hover {
+    background: #0056b3;
+}
+
+#pledgeList {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+#pledgeList li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid #eee;
+}
+
+.fulfilled {
+    text-decoration: line-through;
+    color: #888;
+}
+
+.actions button {
+    margin-left: 8px;
+    font-size: 0.9em;
+}
+```
+
+---
+
+### `app.js`
+```javascript
+const API_URL = 'http://localhost:5000/pledges';
+
+const pledgeForm = document.getElementById('pledgeForm');
+const pledgeList = document.getElementById('pledgeList');
+
+function fetchPledges() {
+    fetch(API_URL)
+        .then(res => res.json())
+        .then(renderPledges);
+}
+
+function renderPledges(pledges) {
+    pledgeList.innerHTML = '';
+    pledges.forEach(pledge => {
+        const li = document.createElement('li');
+        li.innerHTML = `
+            <span class="${pledge.fulfilled ? 'fulfilled' : ''}">
+                ${pledge.name} — $${pledge.amount}
+            </span>
+            <span class="actions">
+                <button onclick="toggleFulfilled(${pledge.id}, ${!pledge.fulfilled})">
+                    ${pledge.fulfilled ? 'Unfulfill' : 'Fulfill'}
+                </button>
+                <button onclick="deletePledge(${pledge.id})">Delete</button>
+            </span>
+        `;
+        pledgeList.appendChild(li);
+    });
+}
+
+pledgeForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const name = document.getElementById('name').value.trim();
+    const amount = Number(document.getElementById('amount').value);
+    if (!name || amount < 1) return;
+    fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, amount })
+    })
+    .then(() => {
+        pledgeForm.reset();
+        fetchPledges();
+    });
+});
+
+window.toggleFulfilled = function(id, fulfilled) {
+    fetch(`${API_URL}/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fulfilled })
+    }).then(fetchPledges);
+};
+
+window.deletePledge = function(id) {
+    fetch(`${API_URL}/${id}`, { method: 'DELETE' })
+        .then(fetchPledges);
+};
+
+fetchPledges();
+```
+
+---
+
+## 3. Running the Project
+
+1. **Install dependencies**:
+    ```bash
+    pip install flask flask-cors
+    ```
+2. **Start the Flask backend**:
+    ```bash
+    python app.py
+    ```
+3. **Open `index.html` in your browser** (or serve it using a simple HTTP server).
+
+---
+
+## 4. Notes
+- This project uses in-memory storage for pledges. All data will reset when the backend restarts.
+- For production, use a database and proper user authentication.
+
+# Pledge Tracker – Full Codebase (Next.js + Drizzle + Neon + Alchemy)
+
+## Project Brief
+
+The Pledge Tracker is a full-stack web application that allows users to make, view, and manage pledges on-chain. Each pledge consists of a name, an amount, and a status indicating whether the pledge is fulfilled. The app leverages Next.js for the frontend, Drizzle for database ORM, Neon for PostgreSQL hosting, and Alchemy for blockchain interactions.
+
+### Features
+- Add a new pledge with a name and amount.
+- View a list of all pledges.
+- Mark pledges as fulfilled or unfulfilled.
+- Delete pledges.
+- On-chain pledge recording (mocked for demo).
+
+---
+
+## 1. Database Schema (Drizzle)
+
+### `/drizzle/schema.ts`
+```ts
+import { pgTable, serial, varchar, integer, boolean } from "drizzle-orm/pg-core";
+
+export const pledges = pgTable("pledges", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 256 }).notNull(),
+  amount: integer("amount").notNull(),
+  fulfilled: boolean("fulfilled").notNull().default(false),
+});
+```
+
+---
+
+## 2. API Routes (Next.js Route Handlers)
+
+### `/app/api/pledges/route.ts`
+```ts
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/drizzle/db";
+import { pledges } from "@/drizzle/schema";
+
+// GET all pledges, POST new pledge
+export async function GET() {
+  const all = await db.select().from(pledges);
+  return NextResponse.json(all);
+}
+
+export async function POST(req: NextRequest) {
+  const { name, amount } = await req.json();
+  const inserted = await db.insert(pledges).values({ name, amount }).returning();
+  return NextResponse.json(inserted[0], { status: 201 });
+}
+```
+
+### `/app/api/pledges/[id]/route.ts`
+```ts
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/drizzle/db";
+import { pledges } from "@/drizzle/schema";
+import { eq } from "drizzle-orm";
+
+// PUT update pledge, DELETE pledge
+export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+  const id = Number(params.id);
+  const data = await req.json();
+  await db.update(pledges).set(data).where(eq(pledges.id, id));
+  const updated = await db.select().from(pledges).where(eq(pledges.id, id));
+  return NextResponse.json(updated[0]);
+}
+
+export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+  const id = Number(params.id);
+  await db.delete(pledges).where(eq(pledges.id, id));
+  return NextResponse.json({}, { status: 204 });
+}
+```
+
+---
+
+## 3. Drizzle Setup
+
+### `/drizzle/db.ts`
+```ts
+import { drizzle } from "drizzle-orm/neon-http";
+import { neon } from "@neondatabase/serverless";
+import * as schema from "./schema";
+
+const sql = neon(process.env.DATABASE_URL!);
+export const db = drizzle(sql, { schema });
+```
+
+---
+
+## 4. Frontend (React/Next.js)
+
+### `/app/page.tsx`
+```tsx
+"use client";
+import { useEffect, useState } from "react";
+
+type Pledge = {
+  id: number;
+  name: string;
+  amount: number;
+  fulfilled: boolean;
+};
+
+export default function Home() {
+  const [pledges, setPledges] = useState<Pledge[]>([]);
+  const [name, setName] = useState("");
+  const [amount, setAmount] = useState<number>(1);
+
+  const fetchPledges = async () => {
+    const res = await fetch("/api/pledges");
+    setPledges(await res.json());
+  };
+
+  useEffect(() => {
+    fetchPledges();
+  }, []);
+
+  const addPledge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || amount < 1) return;
+    await fetch("/api/pledges", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, amount }),
+    });
+    setName("");
+    setAmount(1);
+    fetchPledges();
+  };
+
+  const toggleFulfilled = async (id: number, fulfilled: boolean) => {
+    await fetch(`/api/pledges/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fulfilled }),
+    });
+    fetchPledges();
+  };
+
+  const deletePledge = async (id: number) => {
+    await fetch(`/api/pledges/${id}`, { method: "DELETE" });
+    fetchPledges();
+  };
+
+  return (
+    <div className="container">
+      <h1>Pledge Tracker</h1>
+      <form onSubmit={addPledge}>
+        <input
+          type="text"
+          value={name}
+          onChange={e => setName(e.target.value)}
+          placeholder="Name"
+          required
+        />
+        <input
+          type="number"
+          value={amount}
+          onChange={e => setAmount(Number(e.target.value))}
+          min={1}
+          required
+        />
+        <button type="submit">Add Pledge</button>
+      </form>
+      <ul>
+        {pledges.map(p => (
+          <li key={p.id}>
+            <span className={p.fulfilled ? "fulfilled" : ""}>
+              {p.name} — ${p.amount}
+            </span>
+            <span className="actions">
+              <button onClick={() => toggleFulfilled(p.id, !p.fulfilled)}>
+                {p.fulfilled ? "Unfulfill" : "Fulfill"}
+              </button>
+              <button onClick={() => deletePledge(p.id)}>Delete</button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <style jsx>{`
+        .container {
+          max-width: 400px;
+          margin: 40px auto;
+          background: #fff;
+          padding: 20px;
+          border-radius: 8px;
+          box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        h1 {
+          text-align: center;
+          color: #333;
+        }
+        form {
+          display: flex;
+          gap: 8px;
+          margin-bottom: 20px;
+        }
+        input[type="text"], input[type="number"] {
+          flex: 1;
+          padding: 8px;
+          border: 1px solid #ccc;
+          border-radius: 4px;
+        }
+        button {
+          padding: 8px 16px;
+          background: #007bff;
+          color: #fff;
+          border: none;
+          border-radius: 4px;
+          cursor: pointer;
+          transition: background 0.2s;
+        }
+        button:hover {
+          background: #0056b3;
+        }
+        ul {
+          list-style: none;
+          padding: 0;
+          margin: 0;
+        }
+        li {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 8px 0;
+          border-bottom: 1px solid #eee;
+        }
+        .fulfilled {
+          text-decoration: line-through;
+          color: #888;
+        }
+        .actions button {
+          margin-left: 8px;
+          font-size: 0.9em;
+        }
+      `}</style>
+    </div>
+  );
+}
+```
+
+---
+
+## 5. Blockchain Integration (Mock/Example)
+
+> For demo, blockchain write is mocked. In a production DApp, integrate Alchemy SDK or ethers.js for on-chain write.
+
+### `/utils/pledgeOnChain.ts`
+```ts
+// This is a placeholder for blockchain interaction via Alchemy or ethers.js
+export async function pledgeOnChain(name: string, amount: number) {
+  // Example: await contract.write.pledge(name, amount);
+  return Promise.resolve({ txHash: "0xMOCKED" });
+}
+```
+
+---
+
+## 6. Running the Project
+
+1. **Install dependencies**:
+    ```bash
+    npm install
+    ```
+2. **Set up `.env` with your Neon Postgres URL**:
+    ```
+    DATABASE_URL=your_neon_postgres_url
+    ```
+3. **Run migrations (with Drizzle)**:
+    ```bash
+    npx drizzle-kit push:pg
+    ```
+4. **Start the Next.js dev server**:
+    ```bash
+    npm run dev
+    ```
+
+---
+
+## 7. Notes
+- This codebase uses Neon serverless Postgres and Drizzle ORM.
+- For production, add authentication and real blockchain integration.
+- See Drizzle, Next.js, Neon, and Alchemy docs for more info.
