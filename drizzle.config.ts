@@ -3,9 +3,9 @@ import type { Config } from "drizzle-kit";
 export default {
   schema: "./drizzle/schema.ts",
   out: "./drizzle/migrations",
-  dialect: "postgresql",
+  driver: "pg",
   dbCredentials: {
-    url: process.env.DATABASE_URL!,
+    connectionString: process.env.DATABASE_URL!,
   },
 } satisfies Config;
 

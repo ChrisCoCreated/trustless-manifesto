@@ -1,144 +1,250 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 
-type Pledge = {
-  id: number;
-  name: string;
-  amount: number;
-  fulfilled: boolean;
+type Pledger = {
+  address: string;
+  ens: string | null;
+  timestamp: number;
+  txHash: string;
 };
 
-export default function Home() {
-  const [pledges, setPledges] = useState<Pledge[]>([]);
-  const [name, setName] = useState("");
-  const [amount, setAmount] = useState<number>(1);
+type SortField = "address" | "timestamp" | null;
+type SortDirection = "asc" | "desc";
 
-  const fetchPledges = async () => {
-    const res = await fetch("/api/pledges");
-    setPledges(await res.json());
-  };
+export default function Home() {
+  const [pledgers, setPledgers] = useState<Pledger[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [sortField, setSortField] = useState<SortField>(null);
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 
   useEffect(() => {
-    fetchPledges();
+    fetchPledgers();
   }, []);
 
-  const addPledge = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || amount < 1) return;
-    await fetch("/api/pledges", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, amount }),
-    });
-    setName("");
-    setAmount(1);
-    fetchPledges();
+  const fetchPledgers = async () => {
+    try {
+      const res = await fetch("/api/pledges");
+      const data = await res.json();
+      setPledgers(data);
+    } catch (error) {
+      console.error("Error fetching pledgers:", error);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const toggleFulfilled = async (id: number, fulfilled: boolean) => {
-    await fetch(`/api/pledges/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fulfilled }),
-    });
-    fetchPledges();
+  const filteredAndSorted = useMemo(() => {
+    let filtered = pledgers;
+
+    // Filter by search term
+    if (search.trim()) {
+      const searchLower = search.toLowerCase();
+      filtered = pledgers.filter(
+        (p) =>
+          p.address.toLowerCase().includes(searchLower) ||
+          (p.ens && p.ens.toLowerCase().includes(searchLower))
+      );
+    }
+
+    // Sort
+    if (sortField) {
+      filtered = [...filtered].sort((a, b) => {
+        let aVal: string | number;
+        let bVal: string | number;
+
+        if (sortField === "address") {
+          aVal = (a.ens || a.address).toLowerCase();
+          bVal = (b.ens || b.address).toLowerCase();
+        } else {
+          aVal = a.timestamp;
+          bVal = b.timestamp;
+        }
+
+        if (aVal < bVal) return sortDirection === "asc" ? -1 : 1;
+        if (aVal > bVal) return sortDirection === "asc" ? 1 : -1;
+        return 0;
+      });
+    }
+
+    return filtered;
+  }, [pledgers, search, sortField, sortDirection]);
+
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === "asc" ? "desc" : "asc");
+    } else {
+      setSortField(field);
+      setSortDirection("desc");
+    }
   };
 
-  const deletePledge = async (id: number) => {
-    await fetch(`/api/pledges/${id}`, { method: "DELETE" });
-    fetchPledges();
+  const formatAddress = (address: string) => {
+    return `${address.slice(0, 6)}...${address.slice(-4)}`;
   };
+
+  const formatTimestamp = (timestamp: number) => {
+    const date = new Date(timestamp * 1000);
+    return date.toLocaleString();
+  };
+
+  const getEtherscanLink = (txHash: string) => {
+    return `https://etherscan.io/tx/${txHash}`;
+  };
+
+  if (loading) {
+    return (
+      <div className="container">
+        <p>Loading pledgers...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="container">
-      <h1>Pledge Tracker</h1>
-      <form onSubmit={addPledge}>
+      <h1>We Are Trustless</h1>
+      <p className="subtitle">Tracking all addresses that signed the Trustless Manifesto</p>
+
+      <div className="search-container">
         <input
           type="text"
-          value={name}
-          onChange={e => setName(e.target.value)}
-          placeholder="Name"
-          required
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by address or ENS name..."
+          className="search-input"
         />
-        <input
-          type="number"
-          value={amount}
-          onChange={e => setAmount(Number(e.target.value))}
-          min={1}
-          required
-        />
-        <button type="submit">Add Pledge</button>
-      </form>
-      <ul>
-        {pledges.map(p => (
-          <li key={p.id}>
-            <span className={p.fulfilled ? "fulfilled" : ""}>
-              {p.name} — ${p.amount}
-            </span>
-            <span className="actions">
-              <button onClick={() => toggleFulfilled(p.id, !p.fulfilled)}>
-                {p.fulfilled ? "Unfulfill" : "Fulfill"}
-              </button>
-              <button onClick={() => deletePledge(p.id)}>Delete</button>
-            </span>
-          </li>
-        ))}
-      </ul>
+      </div>
+
+      <div className="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th onClick={() => handleSort("address")} className="sortable">
+                Address / ENS
+                {sortField === "address" && (
+                  <span>{sortDirection === "asc" ? " ↑" : " ↓"}</span>
+                )}
+              </th>
+              <th onClick={() => handleSort("timestamp")} className="sortable">
+                Pledge Time
+                {sortField === "timestamp" && (
+                  <span>{sortDirection === "asc" ? " ↑" : " ↓"}</span>
+                )}
+              </th>
+              <th>Transaction</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredAndSorted.length === 0 ? (
+              <tr>
+                <td colSpan={3} className="empty">
+                  {search ? "No pledgers found matching your search" : "No pledgers found"}
+                </td>
+              </tr>
+            ) : (
+              filteredAndSorted.map((pledger) => (
+                <tr key={pledger.address}>
+                  <td>
+                    {pledger.ens || formatAddress(pledger.address)}
+                  </td>
+                  <td>{formatTimestamp(pledger.timestamp)}</td>
+                  <td>
+                    <a
+                      href={getEtherscanLink(pledger.txHash)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="etherscan-link"
+                    >
+                      View on Etherscan
+                    </a>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+        <div className="count">
+          Showing {filteredAndSorted.length} of {pledgers.length} pledgers
+        </div>
+      </div>
+
       <style jsx>{`
         .container {
-          max-width: 400px;
+          max-width: 1200px;
           margin: 40px auto;
-          background: #fff;
           padding: 20px;
-          border-radius: 8px;
-          box-shadow: 0 2px 8px rgba(0,0,0,0.1);
         }
         h1 {
           text-align: center;
           color: #333;
+          margin-bottom: 8px;
         }
-        form {
-          display: flex;
-          gap: 8px;
-          margin-bottom: 20px;
+        .subtitle {
+          text-align: center;
+          color: #666;
+          margin-bottom: 24px;
         }
-        input[type="text"], input[type="number"] {
-          flex: 1;
-          padding: 8px;
+        .search-container {
+          margin-bottom: 24px;
+        }
+        .search-input {
+          width: 100%;
+          padding: 12px;
           border: 1px solid #ccc;
           border-radius: 4px;
+          font-size: 16px;
         }
-        button {
-          padding: 8px 16px;
-          background: #007bff;
-          color: #fff;
-          border: none;
+        .table-container {
+          overflow-x: auto;
+          border: 1px solid #ddd;
           border-radius: 4px;
+        }
+        table {
+          width: 100%;
+          border-collapse: collapse;
+          background: #fff;
+        }
+        thead {
+          background: #f5f5f5;
+        }
+        th {
+          padding: 12px;
+          text-align: left;
+          font-weight: 600;
+          border-bottom: 2px solid #ddd;
+        }
+        .sortable {
           cursor: pointer;
-          transition: background 0.2s;
+          user-select: none;
         }
-        button:hover {
-          background: #0056b3;
+        .sortable:hover {
+          background: #e9e9e9;
         }
-        ul {
-          list-style: none;
-          padding: 0;
-          margin: 0;
-        }
-        li {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: 8px 0;
+        td {
+          padding: 12px;
           border-bottom: 1px solid #eee;
         }
-        .fulfilled {
-          text-decoration: line-through;
-          color: #888;
+        tr:hover {
+          background: #f9f9f9;
         }
-        .actions button {
-          margin-left: 8px;
-          font-size: 0.9em;
+        .empty {
+          text-align: center;
+          color: #999;
+          padding: 40px;
+        }
+        .etherscan-link {
+          color: #007bff;
+          text-decoration: none;
+        }
+        .etherscan-link:hover {
+          text-decoration: underline;
+        }
+        .count {
+          padding: 12px;
+          background: #f5f5f5;
+          border-top: 1px solid #ddd;
+          color: #666;
+          font-size: 14px;
         }
       `}</style>
     </div>

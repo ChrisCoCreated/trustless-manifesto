@@ -1,16 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { db } from "@/drizzle/db";
-import { pledges } from "@/drizzle/schema";
+import { pledgers } from "@/drizzle/schema";
+import { desc } from "drizzle-orm";
 
-// GET all pledges, POST new pledge
+// GET all pledgers
 export async function GET() {
-  const all = await db.select().from(pledges);
+  const all = await db.select().from(pledgers).orderBy(desc(pledgers.timestamp));
   return NextResponse.json(all);
-}
-
-export async function POST(req: NextRequest) {
-  const { name, amount } = await req.json();
-  const inserted = await db.insert(pledges).values({ name, amount }).returning();
-  return NextResponse.json(inserted[0], { status: 201 });
 }
 

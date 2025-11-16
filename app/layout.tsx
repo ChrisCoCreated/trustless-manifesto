@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Pledge Tracker",
-  description: "Track and manage your pledges",
+  title: "We Are Trustless",
+  description: "Tracking all addresses that signed the Trustless Manifesto on Ethereum",
 };
 
 export default function RootLayout({

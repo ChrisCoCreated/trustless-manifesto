@@ -8,21 +8,27 @@
     "start": "next start",
     "lint": "next lint",
     "db:push": "drizzle-kit push:pg",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "db:reset": "tsx scripts/drop-old-table.ts",
+    "update-pledges": "tsx scripts/update-pledges.ts"
   },
   "dependencies": {
     "next": "^14.0.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "drizzle-orm": "^0.29.0",
-    "@neondatabase/serverless": "^0.7.0"
+    "@neondatabase/serverless": "^0.7.0",
+    "alchemy-sdk": "^3.0.0",
+    "js-sha3": "^0.8.0",
+    "dotenv": "^16.3.1"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
     "typescript": "^5.0.0",
-    "drizzle-kit": "^0.20.0"
+    "drizzle-kit": "^0.20.0",
+    "tsx": "^4.7.0"
   }
 }
 
